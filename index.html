@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Solista</title>
+<meta name="theme-color" content="#17181c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-screen app. Header, fretboard stage (canvas) that fills the space, control bar at the bottom. */
+:root {
+  --bg: #eceef1;
+  --surface: #ffffff;
+  --line: #d5d8de;
+  --fg: #191b20;
+  --muted: #5f6672;
+  --accent: #d9801a;
+  --accent-ink: #1a1206;
+  --good: #1f9a52;
+  --bad: #d2443b;
+  --wood: #3b2b22;
+  --wood-2: #2f221b;
+  --fret: #b9b3a8;
+  --string: #e4dccd;
+  --inlay: #d9cfbf;
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121317; --surface: #1c1e24; --line: #2d3038; --fg: #eceef2; --muted: #9aa1ad;
+    --accent: #f0a23c; --accent-ink: #1a1206; --good: #3cc67d; --bad: #ff6a60;
+    --wood: #2c2019; --wood-2: #231912; --fret: #8f897f; --string: #cfc6b6; --inlay: #6f6455;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121317; --surface: #1c1e24; --line: #2d3038; --fg: #eceef2; --muted: #9aa1ad;
+  --accent: #f0a23c; --accent-ink: #1a1206; --good: #3cc67d; --bad: #ff6a60;
+  --wood: #2c2019; --wood-2: #231912; --fret: #8f897f; --string: #cfc6b6; --inlay: #6f6455;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font-body);
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; overflow: hidden;
+}
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 12px; padding-block: 10px 8px; flex-wrap: wrap; }
+.brand { font: 700 26px/1 var(--font-display); letter-spacing: .02em; text-transform: uppercase; margin: 0; }
+.brand span { color: var(--accent); }
+select, button, input { font: inherit; color: inherit; }
+select {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; max-width: 100%;
+}
+.hear { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hear b { color: var(--fg); font: 700 18px/1 var(--font-display); min-width: 3.2em; display: inline-block; }
+.level { width: 54px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.level i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+.stage { position: relative; flex: 1; min-height: 200px; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
+canvas { display: block; width: 100%; height: 100%; }
+
+.controls { display: flex; align-items: center; gap: 10px 14px; padding-block: 10px; flex-wrap: wrap; }
+.tempo { display: flex; align-items: center; gap: 6px; }
+.tempo output { font: 700 22px/1 var(--font-display); min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.tempo small { color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.tempo input[type=range] { width: 130px; accent-color: var(--accent); }
+.icon-btn { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
+.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; user-select: none; }
+.toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+.play {
+  margin-left: auto; border: 0; border-radius: 10px; padding: 10px 22px; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink); font: 700 18px/1 var(--font-display); letter-spacing: .06em; text-transform: uppercase;
+}
+.play.stop { background: var(--fg); color: var(--bg); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details { color: var(--muted); }
+details summary { cursor: pointer; list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+details[open] { flex-basis: 100%; }
+.settings { display: grid; gap: 8px; padding: 8px 0 2px; max-width: 520px; }
+.settings label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.settings input[type=range] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+.settings p { margin: 0; font-size: 12.5px; }
+
+.msg { position: absolute; inset: auto 12px 12px 12px; background: var(--surface); border: 1px solid var(--bad); color: var(--fg); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+
+.results {
+  position: absolute; inset: 0; background: color-mix(in srgb, var(--surface) 94%, transparent);
+  display: flex; align-items: center; justify-content: center; padding: 14px; overflow: auto;
+}
+.card { width: min(560px, 100%); display: grid; gap: 12px; }
+.score-row { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.score { font: 700 72px/0.9 var(--font-display); font-variant-numeric: tabular-nums; }
+.score small { font-size: 32px; }
+.stats { display: grid; grid-template-columns: repeat(3, auto); gap: 2px 18px; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.stats dd { margin: 0; font: 600 18px/1.2 var(--font-display); }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.dots span { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-size: 10px; font-weight: 600; color: #fff; }
+.g-perfect { background: var(--good); }
+.g-good { background: color-mix(in srgb, var(--good) 60%, var(--accent)); }
+.g-late { background: var(--accent); color: var(--accent-ink) !important; }
+.g-miss { background: var(--bad); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.tips { margin: 0; padding-left: 18px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions button { border-radius: 10px; padding: 9px 16px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
+.actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.best { color: var(--muted); font-size: 12.5px; }
+@media (max-width: 520px) {
+  .tempo input[type=range] { width: 96px; }
+  .play { margin-left: 0; flex: 1; }
+  .score { font-size: 60px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="brand">Sol<span>i</span>sta</h1>
+  <select id="exercise" aria-label="Ejercicio"></select>
+  <div class="hear" aria-live="off">Oigo <b id="heard">–</b><span class="level"><i id="level"></i></span></div>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="cv"></canvas>
+  <div class="msg" id="msg" hidden></div>
+  <div class="results" id="results" hidden>
+    <div class="card">
+      <div class="score-row">
+        <div class="score" id="r-score">0<small>%</small></div>
+        <dl class="stats">
+          <dt>Notas</dt><dt>Timing</dt><dt>Tempo</dt>
+          <dd id="r-notes">–</dd><dd id="r-timing">–</dd><dd id="r-bpm">–</dd>
+        </dl>
+      </div>
+      <div class="dots" id="r-dots"></div>
+      <div class="legend">
+        <span><i class="g-perfect"></i>Perfecta</span><span><i class="g-good"></i>Bien</span>
+        <span><i class="g-late"></i>Fuera de tiempo</span><span><i class="g-miss"></i>Fallada</span>
+      </div>
+      <ul class="tips" id="r-tips"></ul>
+      <div class="best" id="r-best"></div>
+      <div class="actions">
+        <button class="primary" id="again">Repetir</button>
+        <button id="faster">+5 BPM</button>
+        <button id="slower">−5 BPM</button>
+        <button id="close">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="tempo">
+    <button class="icon-btn" id="minus" aria-label="Bajar tempo">−</button>
+    <input type="range" id="bpm" min="40" max="180" step="1" value="60" aria-label="Tempo">
+    <button class="icon-btn" id="plus" aria-label="Subir tempo">+</button>
+    <output id="bpmOut">60</output><small>BPM</small>
+  </div>
+  <label class="toggle"><input type="checkbox" id="metro" checked> Metrónomo</label>
+  <details>
+    <summary>Ajustes</summary>
+    <div class="settings">
+      <label for="lat">Compensación de latencia <input type="range" id="lat" min="0" max="350" step="5" value="60"> <span id="latOut">60 ms</span></label>
+      <p>Si siempre te marca «tarde» aunque vas a tiempo, súbela. Con auriculares el metrónomo no se cuela en el micro y la lectura es más fiable.</p>
+    </div>
+  </details>
+  <button class="play" id="play">Tocar</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+// ---------- Music data ----------
+const SOLF = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
+const OPEN = [null, 64, 59, 55, 50, 45, 40]; // string 1 (high e) .. 6 (low E)
+const midiOf = (s, f) => OPEN[s] + f;
+const nameOf = m => SOLF[((m % 12) + 12) % 12];
+const fullName = m => nameOf(m) + (Math.floor(m / 12) - 1);
+
+const BOX_A = [[6,5],[6,8],[5,5],[5,7],[4,5],[4,7],[3,5],[3,7],[2,5],[2,8],[1,5],[1,8]];
+const OPEN_E = [[6,0],[6,3],[5,0],[5,2],[4,0],[4,2],[3,0],[3,2],[2,0],[2,3],[1,0],[1,3]];
+const upDown = (pts, len) => [...pts, ...pts.slice(0, -1).reverse()].map(([s, f]) => ({ s, f, len }));
+
+const EXERCISES = [
+  { id: 'am-box1', name: 'Pentatónica La menor · caja 1', scale: BOX_A, root: 9, notes: upDown(BOX_A, 1), bpm: 60 },
+  { id: 'em-open', name: 'Pentatónica Mi menor · abierta', scale: OPEN_E, root: 4, notes: upDown(OPEN_E, 1), bpm: 60 },
+  { id: 'am-box1-8', name: 'La menor · caja 1 en corcheas', scale: BOX_A, root: 9, notes: upDown(BOX_A, 0.5), bpm: 60 },
+  { id: 'a-lick', name: 'Lick de blues en La', scale: BOX_A, root: 9, bpm: 70, notes: [
+    { s:1,f:8,len:.5 },{ s:1,f:5,len:.5 },{ s:2,f:8,len:.5 },{ s:2,f:5,len:.5 },
+    { s:3,f:7,len:1 },{ s:3,f:5,len:.5 },{ s:4,f:7,len:.5 },{ s:4,f:5,len:1 },{ s:4,f:7,len:2 },{ rest:1 } ] },
+];
+EXERCISES.forEach(ex => {
+  let b = 0;
+  ex.timeline = [];
+  ex.notes.forEach(n => { if (!n.rest) ex.timeline.push({ s: n.s, f: n.f, midi: midiOf(n.s, n.f), beat: b, len: n.len }); b += n.rest || n.len; });
+  ex.totalBeats = b;
+});
+
+// ---------- Prefs ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('solista.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('solista.' + k, JSON.stringify(v)); } catch {} }
+};
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+const exSel = $('exercise'), bpmIn = $('bpm'), bpmOut = $('bpmOut'), metro = $('metro');
+const latIn = $('lat'), latOut = $('latOut'), playBtn = $('play');
+EXERCISES.forEach(ex => { const o = document.createElement('option'); o.value = ex.id; o.textContent = ex.name; exSel.append(o); });
+exSel.value = store.get('ex', EXERCISES[0].id);
+let ex = EXERCISES.find(e => e.id === exSel.value) || EXERCISES[0];
+metro.checked = store.get('metro', true);
+latIn.value = store.get('lat', 60);
+function setBpm(v) { v = Math.max(40, Math.min(180, Math.round(v))); bpmIn.value = v; bpmOut.textContent = v; store.set('bpm.' + ex.id, v); }
+setBpm(store.get('bpm.' + ex.id, ex.bpm));
+latOut.textContent = latIn.value + ' ms';
+
+// ---------- Theme tokens for canvas ----------
+let C = {};
+function readTokens() {
+  const cs = getComputedStyle(document.documentElement);
+  ['bg','surface','line','fg','muted','accent','accent-ink','good','bad','wood','wood-2','fret','string','inlay'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim());
+}
+readTokens();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', readTokens);
+new MutationObserver(readTokens).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// ---------- Audio ----------
+let ctx = null, analyser = null, buf = null, stream = null;
+async function ensureAudio() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  if (ctx.state === 'suspended') await ctx.resume();
+  if (!analyser) {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    src.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+  }
+}
+function click(t, accent) {
+  const o = ctx.createOscillator(), gn = ctx.createGain();
+  o.frequency.value = accent ? 1760 : 1175;
+  gn.gain.setValueAtTime(0.0001, t);
+  gn.gain.exponentialRampToValueAtTime(accent ? 0.5 : 0.3, t + 0.002);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  o.connect(gn).connect(ctx.destination);
+  o.start(t); o.stop(t + 0.06);
+  scheduled.push(o);
+}
+
+// YIN pitch detector
+function yin(x, sr) {
+  const N = x.length;
+  let rms = 0; for (let i = 0; i < N; i++) rms += x[i] * x[i];
+  rms = Math.sqrt(rms / N);
+  if (rms < 0.008) return { rms, freq: 0 };
+  const maxTau = Math.min(Math.floor(N / 2), Math.ceil(sr / 70));
+  const minTau = Math.floor(sr / 1400);
+  const W = N - maxTau;
+  const d = new Float32Array(maxTau);
+  for (let tau = 1; tau < maxTau; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const v = x[i] - x[i + tau]; s += v * v; }
+    d[tau] = s;
+  }
+  d[0] = 1; let run = 0;
+  for (let tau = 1; tau < maxTau; tau++) { run += d[tau]; d[tau] = run ? d[tau] * tau / run : 1; }
+  let tau = -1;
+  for (let t = Math.max(2, minTau); t < maxTau - 1; t++) {
+    if (d[t] < 0.15) { while (t + 1 < maxTau - 1 && d[t + 1] < d[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) return { rms, freq: 0 };
+  const a = d[tau - 1], b = d[tau], c = d[tau + 1];
+  const den = a + c - 2 * b;
+  const better = den ? tau + (a - c) / (2 * den) : tau;
+  return { rms, freq: sr / better, clarity: 1 - b };
+}
+const pitchMatch = (m, target) => {
+  if (m == null) return false;
+  const diff = m - target;
+  if (Math.abs(diff) > 12.5) return false;
+  const r = ((diff % 12) + 12) % 12;
+  return r < 0.5 || r > 11.5; // same note, octave errors tolerated
+};
+
+// ---------- Session state ----------
+let state = 'idle'; // idle | playing | results
+let t0 = 0, spb = 1, endTime = 0, frames = [], scheduled = [], outLat = 0, wakeLock = null;
+let live = { midi: null, rms: 0 };
+let noteState = []; // per-note live hit
+
+async function start() {
+  hideMsg(); $('results').hidden = true;
+  try { await ensureAudio(); }
+  catch (e) {
+    showMsg('No puedo usar el micrófono (' + (e && e.name || 'error') + '). Da permiso al micro en Chrome y abre la app desde una dirección https.');
+    return;
+  }
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+  outLat = (ctx.outputLatency || ctx.baseLatency || 0);
+  spb = 60 / Number(bpmIn.value);
+  t0 = ctx.currentTime + 0.2 + 4 * spb;
+  for (let i = 0; i < 4; i++) click(t0 - (4 - i) * spb, i === 0);
+  if (metro.checked) for (let b = 0; b < Math.ceil(ex.totalBeats); b++) click(t0 + b * spb, b % 4 === 0);
+  endTime = t0 + ex.totalBeats * spb + 0.35;
+  frames = [];
+  noteState = ex.timeline.map(() => ({ hit: false }));
+  state = 'playing';
+  playBtn.textContent = 'Parar'; playBtn.classList.add('stop');
+  exSel.disabled = true;
+}
+function stop(showResults) {
+  scheduled.forEach(o => { try { o.stop(); } catch {} });
+  scheduled = [];
+  try { wakeLock?.release(); } catch {}
+  wakeLock = null;
+  playBtn.textContent = 'Tocar'; playBtn.classList.remove('stop');
+  exSel.disabled = false;
+  if (showResults) { state = 'results'; renderResults(evaluate()); }
+  else state = 'idle';
+}
+
+// ---------- Evaluation ----------
+function evaluate() {
+  const lat = Number(latIn.value) / 1000;
+  const F = frames.map(f => ({ ...f, t: f.t - lat }));
+  // onsets from RMS jumps
+  const onsets = [];
+  for (let i = 3; i < F.length; i++) {
+    const prevMin = Math.min(F[i-1].rms, F[i-2].rms, F[i-3].rms);
+    if (F[i].rms > 0.015 && F[i].rms > prevMin * 1.6 && (!onsets.length || F[i].t - onsets[onsets.length - 1] > 0.08)) onsets.push(F[i].t);
+  }
+  const results = ex.timeline.map(n => {
+    const s = t0 + n.beat * spb, e = s + n.len * spb;
+    const win = F.filter(f => f.t >= s - 0.3 && f.t <= e);
+    const matches = win.filter(f => pitchMatch(f.midi, n.midi));
+    if (matches.length < 2) return { n, grade: 'miss', err: null };
+    // run starts: first frame of each matching run
+    const starts = [];
+    for (let i = 0; i < win.length; i++) {
+      const m = pitchMatch(win[i].midi, n.midi), pm = i > 0 && pitchMatch(win[i-1].midi, n.midi);
+      if (m && !pm) starts.push(win[i].t);
+    }
+    let cands = onsets.filter(o => o >= s - 0.3 && o <= s + 0.45 && matches.some(f => f.t >= o - 0.02 && f.t <= o + 0.12));
+    if (!cands.length) cands = starts.filter(t => t <= s + 0.45);
+    if (!cands.length) cands = [matches[0].t];
+    const best = cands.reduce((a, b) => Math.abs(b - s) < Math.abs(a - s) ? b : a);
+    const err = best - s, ae = Math.abs(err);
+    const tol = Math.min(0.07, spb * 0.2), tol2 = Math.min(0.15, spb * 0.4);
+    return { n, err, grade: ae <= tol ? 'perfect' : ae <= tol2 ? 'good' : 'late' };
+  });
+  const pts = { perfect: 100, good: 75, late: 40, miss: 0 };
+  const score = Math.round(results.reduce((a, r) => a + pts[r.grade], 0) / results.length);
+  const hits = results.filter(r => r.grade !== 'miss');
+  const errs = hits.map(r => r.err);
+  const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
+  return { results, score, hits: hits.length, total: results.length, mean, bpm: Number(bpmIn.value) };
+}
+function renderResults(r) {
+  $('r-score').innerHTML = '';
+  $('r-score').append(String(r.score), Object.assign(document.createElement('small'), { textContent: '%' }));
+  $('r-notes').textContent = r.hits + ' / ' + r.total;
+  $('r-timing').textContent = r.hits ? (r.mean >= 0 ? '+' : '−') + Math.round(Math.abs(r.mean) * 1000) + ' ms' : '–';
+  $('r-bpm').textContent = r.bpm + ' BPM';
+  const dots = $('r-dots'); dots.innerHTML = '';
+  r.results.forEach(x => {
+    const sp = document.createElement('span');
+    sp.className = 'g-' + x.grade; sp.textContent = nameOf(x.n.midi).replace('♯', '#');
+    sp.title = fullName(x.n.midi) + ' · cuerda ' + x.n.s + ', traste ' + x.n.f + (x.err != null ? ' · ' + Math.round(x.err * 1000) + ' ms' : ' · no detectada');
+    dots.append(sp);
+  });
+  const tips = [];
+  const missRate = 1 - r.hits / r.total;
+  if (r.hits === 0) tips.push('No he oído ninguna nota correcta. Mira que el indicador «Oigo» reaccione al tocar y acerca el móvil a la guitarra o al ampli.');
+  else {
+    if (missRate > 0.4) tips.push('Bastantes notas falladas: baja 10 BPM y prioriza tocar limpio.');
+    if (r.mean > 0.06) tips.push('Vas ' + Math.round(r.mean * 1000) + ' ms tarde de media. Anticipa un poco la púa (o sube la compensación de latencia si notas que vas a tiempo).');
+    else if (r.mean < -0.06) tips.push('Te adelantas ' + Math.round(-r.mean * 1000) + ' ms de media. Escucha el clic y espera a que caiga.');
+    if (r.score >= 90) tips.push('Muy sólido. Prueba a ' + (r.bpm + 5) + ' BPM.');
+    else if (!tips.length) tips.push('Bien encaminado. Repite hasta pasar del 90 % antes de subir el tempo.');
+  }
+  const tl = $('r-tips'); tl.innerHTML = '';
+  tips.forEach(t => tl.append(Object.assign(document.createElement('li'), { textContent: t })));
+  const key = 'best.' + ex.id, prev = store.get(key, null);
+  if (!prev || r.score > prev.score || (r.score === prev.score && r.bpm > prev.bpm)) store.set(key, { score: r.score, bpm: r.bpm });
+  const best = store.get(key, null);
+  $('r-best').textContent = best ? 'Tu mejor marca en este ejercicio: ' + best.score + ' % a ' + best.bpm + ' BPM' : '';
+  $('results').hidden = false;
+}
+
+// ---------- Drawing ----------
+let W = 0, H = 0, DPR = 1;
+const MAXF = 10;
+function resize() {
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+new ResizeObserver(resize).observe(cv);
+
+function geo() {
+  const pad = 12, openW = Math.max(28, Math.min(44, W * 0.06));
+  const laneH = Math.max(54, Math.min(90, H * 0.24));
+  const fbTop = 14, fbBottom = H - laneH - 18;
+  const fbH = fbBottom - fbTop;
+  const x0 = pad + openW, xN = W - pad;
+  const pos = n => (1 - Math.pow(2, -n / 12)) / (1 - Math.pow(2, -MAXF / 12));
+  const fx = n => x0 + (xN - x0) * pos(n);
+  const noteX = f => f === 0 ? x0 - openW / 2 : (fx(f - 1) + fx(f)) / 2;
+  const sy = s => fbTop + fbH * (0.09 + (s - 1) / 5 * 0.82);
+  const gap = fbH * 0.82 / 5;
+  const r = Math.max(9, Math.min(gap * 0.46, (fx(9) - fx(8)) * 0.46, 22));
+  return { pad, openW, laneH, fbTop, fbH, fbBottom, x0, xN, fx, noteX, sy, r, laneTop: fbBottom + 10 };
+}
+function roundRect(x, y, w, h, rr) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, rr) : g.rect(x, y, w, h); }
+
+function draw(nowBeat) {
+  g.clearRect(0, 0, W, H);
+  if (W < 50 || H < 50) return;
+  const G = geo();
+  // board
+  const grad = g.createLinearGradient(0, G.fbTop, 0, G.fbBottom);
+  grad.addColorStop(0, C.wood); grad.addColorStop(1, C['wood-2']);
+  g.fillStyle = grad; roundRect(G.x0, G.fbTop, G.xN - G.x0, G.fbH, 4); g.fill();
+  // inlays
+  g.fillStyle = C.inlay;
+  const midY = G.fbTop + G.fbH / 2;
+  [3, 5, 7, 9].forEach(n => { if (n <= MAXF) { g.beginPath(); g.arc((G.fx(n-1)+G.fx(n))/2, midY, Math.max(3, G.r * 0.32), 0, Math.PI * 2); g.fill(); } });
+  // frets
+  for (let n = 0; n <= MAXF; n++) {
+    g.fillStyle = n === 0 ? C.string : C.fret;
+    const w = n === 0 ? 5 : 2;
+    g.fillRect(G.fx(n) - w / 2, G.fbTop, w, G.fbH);
+  }
+  // fret numbers
+  g.fillStyle = C.muted; g.font = '600 11px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let n = 0; n <= MAXF; n++) g.fillText(String(n), G.noteX(n), G.fbBottom + 2 > G.laneTop - 12 ? G.fbTop - 12 : G.fbBottom + 1);
+  // strings
+  for (let s = 1; s <= 6; s++) {
+    g.fillStyle = C.string; g.globalAlpha = 0.9;
+    const th = 0.8 + (s - 1) * 0.45;
+    g.fillRect(G.x0 - G.openW + 6, G.sy(s) - th / 2, G.xN - (G.x0 - G.openW + 6), th);
+  }
+  g.globalAlpha = 1;
+  // string labels
+  g.fillStyle = C.muted; g.font = '600 10px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  ['', 'e', 'B', 'G', 'D', 'A', 'E'].forEach((l, s) => { if (s) g.fillText(l, 2, G.sy(s)); });
+
+  // timeline position
+  const TL = ex.timeline;
+  let cur = -1, next = -1;
+  for (let i = 0; i < TL.length; i++) {
+    if (nowBeat >= TL[i].beat && nowBeat < TL[i].beat + TL[i].len) cur = i;
+    if (next < 0 && TL[i].beat > nowBeat) next = i;
+  }
+  const curNote = cur >= 0 ? TL[cur] : null, nextNote = next >= 0 ? TL[next] : null;
+
+  // scale ghost notes
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  ex.scale.forEach(([s, f]) => {
+    const m = midiOf(s, f), x = G.noteX(f), y = G.sy(s);
+    const isRoot = ((m % 12) === ex.root);
+    g.globalAlpha = 0.92;
+    g.fillStyle = C.string;
+    g.beginPath(); g.arc(x, y, G.r * 0.8, 0, Math.PI * 2); g.fill();
+    if (isRoot) { g.strokeStyle = C.accent; g.lineWidth = 2; g.stroke(); }
+    g.globalAlpha = 1;
+    g.fillStyle = C['wood-2'];
+    g.font = '700 ' + Math.max(9, Math.round(G.r * 0.62)) + 'px sans-serif';
+    g.fillText(nameOf(m).replace('♯', '#'), x, y + 0.5);
+  });
+  g.globalAlpha = 1;
+
+  // next note: outline + approach ring
+  if (nextNote) {
+    const x = G.noteX(nextNote.f), y = G.sy(nextNote.s);
+    const k = Math.max(0, Math.min(1, (nextNote.beat - nowBeat) / 1));
+    g.strokeStyle = C.accent; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(x, y, G.r, 0, Math.PI * 2); g.stroke();
+    if (k < 1) { g.globalAlpha = 1 - k * 0.7; g.lineWidth = 2; g.beginPath(); g.arc(x, y, G.r * (1 + 1.8 * k), 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+  }
+  // current note
+  if (curNote) {
+    const x = G.noteX(curNote.f), y = G.sy(curNote.s);
+    const hit = noteState[cur]?.hit;
+    g.fillStyle = hit ? C.good : C.accent;
+    g.shadowColor = g.fillStyle; g.shadowBlur = 16;
+    g.beginPath(); g.arc(x, y, G.r * 1.05, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.fillStyle = hit ? '#fff' : C['accent-ink'];
+    g.font = '700 ' + Math.round(G.r * 0.78) + 'px sans-serif';
+    g.fillText(nameOf(curNote.midi).replace('♯', '#'), x, y + 0.5);
+  }
+
+  // count-in
+  if (state === 'playing' && nowBeat < 0 && nowBeat >= -4) {
+    g.fillStyle = C.surface; g.globalAlpha = 0.85;
+    roundRect(W / 2 - 46, G.fbTop + G.fbH / 2 - 40, 92, 80, 14); g.fill(); g.globalAlpha = 1;
+    g.fillStyle = C.accent; g.font = '700 64px "Barlow Condensed", sans-serif';
+    g.fillText(String(Math.ceil(-nowBeat)), W / 2, G.fbTop + G.fbH / 2 + 2);
+  }
+
+  // rhythm lane
+  const lt = G.laneTop, lh = G.laneH;
+  g.fillStyle = C.bg; roundRect(G.pad, lt, W - 2 * G.pad, lh, 8); g.fill();
+  const ph = G.pad + Math.max(60, (W - 2 * G.pad) * 0.16);
+  const ppb = Math.max(56, Math.min(150, W / 7)) * (spbFor() < 0.5 ? 1.3 : 1);
+  g.save(); g.beginPath(); g.rect(G.pad, lt, W - 2 * G.pad, lh); g.clip();
+  // beat grid
+  const firstBeat = Math.floor(nowBeat - (ph - G.pad) / ppb) - 1;
+  for (let b = firstBeat; b < nowBeat + (W - ph) / ppb + 1; b++) {
+    const x = ph + (b - nowBeat) * ppb;
+    g.fillStyle = C.line; g.globalAlpha = (((b % 4) + 4) % 4 === 0) ? 1 : 0.5;
+    g.fillRect(x, lt + 6, b % 4 === 0 ? 2 : 1, lh - 12);
+  }
+  g.globalAlpha = 1;
+  TL.forEach((n, i) => {
+    const x = ph + (n.beat - nowBeat) * ppb, w = Math.max(10, n.len * ppb - 5);
+    if (x + w < G.pad || x > W) return;
+    const past = n.beat + n.len <= nowBeat, isCur = i === cur;
+    let fill = C.surface, ink = C.fg;
+    if (isCur) { fill = noteState[i]?.hit ? C.good : C.accent; ink = noteState[i]?.hit ? '#fff' : C['accent-ink']; }
+    else if (past && state !== 'idle') { fill = noteState[i]?.hit ? C.good : C.bad; ink = '#fff'; g.globalAlpha = 0.55; }
+    g.fillStyle = fill; roundRect(x, lt + lh * 0.22, w, lh * 0.56, 6); g.fill();
+    g.globalAlpha = 1;
+    g.fillStyle = ink; g.font = '600 ' + Math.round(Math.min(15, lh * 0.22)) + 'px sans-serif'; g.textAlign = 'left';
+    g.fillText(nameOf(n.midi).replace('♯', '#'), x + 7, lt + lh / 2 + 0.5);
+  });
+  g.restore();
+  // playhead
+  g.fillStyle = C.fg; g.fillRect(ph - 1, lt + 2, 2, lh - 4);
+  if (state === 'idle') {
+    g.fillStyle = C.muted; g.font = '500 12px sans-serif'; g.textAlign = 'right';
+    g.fillText(ex.timeline.length + ' notas · ' + ex.totalBeats + ' tiempos', W - G.pad - 8, lt + lh - 10);
+  }
+}
+const spbFor = () => 60 / Number(bpmIn.value);
+
+// ---------- Main loop ----------
+let lastHeard = '';
+function loop() {
+  if (analyser) {
+    analyser.getFloatTimeDomainData(buf);
+    const r = yin(buf, ctx.sampleRate);
+    const midi = r.freq ? 69 + 12 * Math.log2(r.freq / 440) : null;
+    const tCenter = ctx.currentTime - (buf.length / 2) / ctx.sampleRate;
+    live = { midi, rms: r.rms };
+    if (state === 'playing') {
+      frames.push({ t: tCenter, midi, rms: r.rms });
+      const tb = (tCenter - Number(latIn.value) / 1000 - t0) / spb;
+      ex.timeline.forEach((n, i) => {
+        if (!noteState[i].hit && tb >= n.beat - 0.3 && tb < n.beat + n.len && pitchMatch(midi, n.midi)) noteState[i].hit = true;
+      });
+    }
+    const label = midi != null && r.rms > 0.01 ? fullName(Math.round(midi)).replace('♯', '#') : '–';
+    if (label !== lastHeard) { $('heard').textContent = label; lastHeard = label; }
+    $('level').style.width = Math.min(100, r.rms * 600) + '%';
+  }
+  let nowBeat;
+  if (state === 'playing') {
+    nowBeat = (ctx.currentTime - outLat - t0) / spb;
+    if (ctx.currentTime > endTime) stop(true);
+  } else if (state === 'results') nowBeat = ex.totalBeats;
+  else nowBeat = -1.2;
+  draw(nowBeat);
+  requestAnimationFrame(loop);
+}
+
+// ---------- UI ----------
+function showMsg(t) { const m = $('msg'); m.textContent = t; m.hidden = false; }
+function hideMsg() { $('msg').hidden = true; }
+playBtn.addEventListener('click', () => state === 'playing' ? stop(false) : start());
+bpmIn.addEventListener('input', () => setBpm(bpmIn.value));
+$('minus').addEventListener('click', () => setBpm(Number(bpmIn.value) - 5));
+$('plus').addEventListener('click', () => setBpm(Number(bpmIn.value) + 5));
+metro.addEventListener('change', () => store.set('metro', metro.checked));
+latIn.addEventListener('input', () => { latOut.textContent = latIn.value + ' ms'; store.set('lat', Number(latIn.value)); });
+exSel.addEventListener('change', () => {
+  ex = EXERCISES.find(e => e.id === exSel.value) || EXERCISES[0];
+  store.set('ex', ex.id); setBpm(store.get('bpm.' + ex.id, ex.bpm));
+  state = 'idle'; $('results').hidden = true;
+});
+$('again').addEventListener('click', start);
+$('faster').addEventListener('click', () => { setBpm(Number(bpmIn.value) + 5); start(); });
+$('slower').addEventListener('click', () => { setBpm(Number(bpmIn.value) - 5); start(); });
+$('close').addEventListener('click', () => { $('results').hidden = true; state = 'idle'; });
+document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); playBtn.click(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'playing') stop(false); });
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+window.__solista = { yin, pitchMatch, EXERCISES };
+resize();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
