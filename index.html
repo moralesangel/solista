@@ -118,6 +118,43 @@ details[open] { flex-basis: 100%; }
 .actions button { border-radius: 10px; padding: 9px 16px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
 .actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .best { color: var(--muted); font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 12px 4px 4px; cursor: pointer; font-weight: 600; max-width: 180px; }
+#progressBtn { padding-left: 12px; }
+.chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font: 700 15px/1 var(--font-display); }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); padding: 0; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+dialog::backdrop { background: rgba(10, 11, 14, .55); }
+.dlg { display: grid; gap: 12px; padding: 18px; }
+.dlg.wide { width: auto; }
+#progressDlg { width: min(720px, calc(100vw - 24px)); }
+.dlg h2 { margin: 0; font: 700 26px/1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.dlg h3 { margin: 4px 0 0; font: 700 16px/1 var(--font-display); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.hint { margin: 0; color: var(--muted); font-size: 12.5px; }
+.hint.err { color: var(--bad); }
+.player-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.player-list button { padding-right: 14px; max-width: 100%; }
+.player-list button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.player-list .empty { color: var(--muted); font-size: 13px; }
+.new-player { display: grid; gap: 6px; font-weight: 600; }
+.new-player .row { display: flex; gap: 8px; }
+.new-player input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 8px 10px; font-weight: 400; }
+.dlg button { border-radius: 10px; padding: 8px 14px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; }
+.dlg button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.dlg .chip { padding: 4px 14px 4px 4px; border-radius: 999px; }
+.dlg-actions { display: flex; justify-content: flex-end; }
+.ex-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ex-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; min-width: 0; }
+.ex-card b { font-size: 13px; }
+.ex-card .big { font: 700 28px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ex-card .big small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.ex-card .meta { color: var(--muted); font-size: 12px; }
+.ex-card svg { width: 100%; height: 40px; display: block; }
+.table-wrap { overflow-x: auto; }
+.hist { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+.hist th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.hist td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hist td.pending { color: var(--muted); }
+.bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--good); vertical-align: middle; margin-right: 6px; }
 @media (max-width: 520px) {
   .tempo input[type=range] { width: 96px; }
   .play { margin-left: 0; flex: 1; }
@@ -130,6 +167,8 @@ details[open] { flex-basis: 100%; }
 <header>
   <h1 class="brand">Sol<span>i</span>sta</h1>
   <select id="exercise" aria-label="Ejercicio"></select>
+  <button class="chip" id="playerBtn" title="Cambiar de jugador"><span class="avatar" id="playerInitial">?</span><span id="playerName">Elegir jugador</span></button>
+  <button class="chip" id="progressBtn">Progreso</button>
   <div class="hear" aria-live="off">Oigo <b id="heard">–</b><span class="level"><i id="level"></i></span></div>
 </header>
 
@@ -180,6 +219,32 @@ details[open] { flex-basis: 100%; }
   <button class="play" id="play">Tocar</button>
 </div>
 
+<dialog id="playerDlg" aria-labelledby="playerTitle">
+  <form method="dialog" class="dlg" id="playerForm">
+    <h2 id="playerTitle">¿Quién toca?</h2>
+    <p class="hint" id="syncNote"></p>
+    <div class="player-list" id="playerList"></div>
+    <label class="new-player" for="newName">
+      <span>Jugador nuevo</span>
+      <span class="row"><input id="newName" maxlength="30" autocomplete="off" placeholder="Tu nombre"><button class="primary" id="addPlayer" type="button">Entrar</button></span>
+    </label>
+    <p class="hint err" id="playerErr" hidden></p>
+    <div class="dlg-actions"><button value="close" id="playerClose">Cerrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="progressDlg" aria-labelledby="progressTitle">
+  <form method="dialog" class="dlg wide">
+    <h2 id="progressTitle">Progreso</h2>
+    <p class="hint" id="progressSync"></p>
+    <div class="ex-cards" id="exCards"></div>
+    <h3>Últimas sesiones</h3>
+    <div class="table-wrap"><table class="hist"><thead><tr><th>Fecha</th><th>Ejercicio</th><th>BPM</th><th>Notas</th><th>Puntuación</th></tr></thead><tbody id="histBody"></tbody></table></div>
+    <div class="dlg-actions"><button value="close">Cerrar</button></div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
 <script>
 (() => {
 'use strict';
@@ -214,6 +279,80 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('solista.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('solista.' + k, JSON.stringify(v)); } catch {} }
 };
+
+// ---------- Progress storage ----------
+// With a Supabase project in config.js, players and sessions live in the cloud and sync between devices.
+// Without it, everything stays in this browser. Failed uploads wait in a local queue and retry later.
+const CFG = window.SOLISTA_CONFIG || {};
+const REMOTE = !!(CFG.supabaseUrl && CFG.supabaseKey);
+async function api(path, opts = {}) {
+  const r = await fetch(CFG.supabaseUrl.replace(/\/$/, '') + '/rest/v1/' + path, {
+    ...opts,
+    headers: { apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json', ...(opts.headers || {}) }
+  });
+  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 200));
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+const DB = {
+  online: REMOTE,
+  async players() {
+    const local = store.get('players', []);
+    if (!REMOTE) return local;
+    try {
+      const names = (await api('players?select=name&order=name')).map(p => p.name);
+      const merged = [...new Set([...names, ...local])].sort((a, b) => a.localeCompare(b, 'es'));
+      store.set('players', merged); DB.online = true; return merged;
+    } catch { DB.online = false; return local; }
+  },
+  async addPlayer(name) {
+    const local = store.get('players', []);
+    if (!local.includes(name)) store.set('players', [...local, name]);
+    if (REMOTE) {
+      try { await api('players', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ name }) }); DB.online = true; }
+      catch { DB.online = false; queue({ kind: 'player', name }); }
+    }
+  },
+  async sessions(player) {
+    const cache = store.get('sessions.' + player, []);
+    if (!REMOTE) return cache;
+    try {
+      const rows = await api('sessions?select=exercise,bpm,score,hits,total,mean_ms,played_at&player=eq.' + encodeURIComponent(player) + '&order=played_at.desc&limit=1000');
+      const pending = store.get('pending', []).filter(p => p.kind === 'session' && p.row.player === player).map(p => ({ ...p.row, pending: true }));
+      const all = [...pending, ...rows];
+      store.set('sessions.' + player, all); DB.online = true; return all;
+    } catch { DB.online = false; return cache; }
+  },
+  async addSession(row) {
+    const key = 'sessions.' + row.player;
+    store.set(key, [{ ...row, pending: REMOTE }, ...store.get(key, [])].slice(0, 1000));
+    if (!REMOTE) return;
+    try { await api('sessions', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }); DB.online = true;
+      store.set(key, store.get(key, []).map(s => s.played_at === row.played_at ? { ...s, pending: false } : s)); }
+    catch { DB.online = false; queue({ kind: 'session', row }); }
+  }
+};
+function queue(item) { store.set('pending', [...store.get('pending', []), item]); }
+async function flushPending() {
+  if (!REMOTE) return;
+  const items = store.get('pending', []);
+  if (!items.length) return;
+  const left = [];
+  for (const it of items) {
+    try {
+      if (it.kind === 'player') await api('players', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ name: it.name }) });
+      else {
+        await api('players', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ name: it.row.player }) });
+        await api('sessions', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(it.row) });
+      }
+    } catch { left.push(it); }
+  }
+  store.set('pending', left);
+}
+const syncText = () => !REMOTE
+  ? 'Guardado solo en este dispositivo. Configura Supabase en config.js para tenerlo en todos tus dispositivos.'
+  : DB.online ? 'Sincronizado en la nube: entra con el mismo nombre desde cualquier dispositivo.'
+  : 'Sin conexión con el servidor. Lo guardo aquí y lo subo cuando vuelva la conexión.';
 
 // ---------- DOM ----------
 const $ = id => document.getElementById(id);
@@ -306,6 +445,7 @@ let live = { midi: null, rms: 0 };
 let noteState = []; // per-note live hit
 
 async function start() {
+  if (!player) { openPlayers(); return; }
   hideMsg(); $('results').hidden = true;
   try { await ensureAudio(); }
   catch (e) {
@@ -397,11 +537,128 @@ function renderResults(r) {
   }
   const tl = $('r-tips'); tl.innerHTML = '';
   tips.forEach(t => tl.append(Object.assign(document.createElement('li'), { textContent: t })));
-  const key = 'best.' + ex.id, prev = store.get(key, null);
-  if (!prev || r.score > prev.score || (r.score === prev.score && r.bpm > prev.bpm)) store.set(key, { score: r.score, bpm: r.bpm });
-  const best = store.get(key, null);
-  $('r-best').textContent = best ? 'Tu mejor marca en este ejercicio: ' + best.score + ' % a ' + best.bpm + ' BPM' : '';
   $('results').hidden = false;
+  const row = { player, exercise: ex.id, bpm: r.bpm, score: r.score, hits: r.hits, total: r.total,
+    mean_ms: r.hits ? Math.round(r.mean * 1000) : null, played_at: new Date().toISOString() };
+  const before = bestOf(mySessions.filter(s => s.exercise === ex.id));
+  mySessions = [row, ...mySessions];
+  const isRecord = !before || r.score > before.score || (r.score === before.score && r.bpm > before.bpm);
+  const best = bestOf(mySessions.filter(s => s.exercise === ex.id));
+  $('r-best').textContent = (isRecord && before ? '¡Nuevo récord! ' : '') + 'Tu mejor marca en este ejercicio: ' + best.score + ' % a ' + best.bpm + ' BPM · Guardando…';
+  DB.addSession(row).then(() => {
+    $('r-best').textContent = $('r-best').textContent.replace(' · Guardando…', REMOTE ? (DB.online ? ' · Guardado en la nube' : ' · Sin conexión, se subirá más tarde') : '');
+  });
+}
+const bestOf = list => list.reduce((b, s) => !b || s.score > b.score || (s.score === b.score && s.bpm > b.bpm) ? s : b, null);
+
+// ---------- Players ----------
+let player = store.get('player', null);
+let mySessions = [];
+function showPlayer() {
+  $('playerName').textContent = player || 'Elegir jugador';
+  $('playerInitial').textContent = player ? player.trim()[0].toUpperCase() : '?';
+}
+async function selectPlayer(name) {
+  player = name; store.set('player', name); showPlayer();
+  mySessions = await DB.sessions(name);
+}
+async function openPlayers() {
+  const dlg = $('playerDlg');
+  $('playerErr').hidden = true; $('newName').value = '';
+  const list = $('playerList');
+  list.textContent = 'Cargando…';
+  if (!dlg.open) dlg.showModal();
+  const names = await DB.players();
+  $('syncNote').textContent = syncText();
+  list.innerHTML = '';
+  if (!names.length) list.append(Object.assign(document.createElement('span'), { className: 'empty', textContent: 'Aún no hay jugadores. Escribe tu nombre para empezar.' }));
+  names.forEach(n => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.setAttribute('aria-pressed', String(n === player));
+    const av = Object.assign(document.createElement('span'), { className: 'avatar', textContent: n.trim()[0].toUpperCase() });
+    b.append(av, Object.assign(document.createElement('span'), { textContent: n }));
+    b.addEventListener('click', async () => { await selectPlayer(n); dlg.close(); });
+    list.append(b);
+  });
+}
+async function addPlayerFromInput() {
+  const name = $('newName').value.trim().replace(/\s+/g, ' ');
+  const err = $('playerErr');
+  if (!name) { err.textContent = 'Escribe un nombre.'; err.hidden = false; return; }
+  if (name.length > 30) { err.textContent = 'Máximo 30 caracteres.'; err.hidden = false; return; }
+  const existing = (await DB.players()).find(n => n.toLowerCase() === name.toLowerCase());
+  const finalName = existing || name;
+  if (!existing) await DB.addPlayer(finalName);
+  await selectPlayer(finalName);
+  $('playerDlg').close();
+}
+
+// ---------- Progress view ----------
+async function openProgress() {
+  if (!player) { openPlayers(); return; }
+  const dlg = $('progressDlg');
+  $('progressTitle').textContent = 'Progreso de ' + player;
+  if (!dlg.open) dlg.showModal();
+  mySessions = await DB.sessions(player);
+  $('progressSync').textContent = syncText();
+  const cards = $('exCards'); cards.innerHTML = '';
+  EXERCISES.forEach(e => {
+    const list = mySessions.filter(s => s.exercise === e.id);
+    const card = document.createElement('div'); card.className = 'ex-card';
+    card.append(Object.assign(document.createElement('b'), { textContent: e.name }));
+    if (!list.length) {
+      card.append(Object.assign(document.createElement('span'), { className: 'meta', textContent: 'Sin sesiones todavía.' }));
+    } else {
+      const best = bestOf(list);
+      const big = document.createElement('div'); big.className = 'big';
+      big.append(best.score + ' %', Object.assign(document.createElement('small'), { textContent: ' a ' + best.bpm + ' BPM' }));
+      card.append(big);
+      const fast = list.filter(s => s.score >= 90).reduce((m, s) => Math.max(m, s.bpm), 0);
+      card.append(Object.assign(document.createElement('span'), { className: 'meta', textContent: list.length + (list.length === 1 ? ' sesión' : ' sesiones') + (fast ? ' · ≥90 % hasta ' + fast + ' BPM' : '') }));
+      card.append(spark(list.slice(0, 30).reverse()));
+    }
+    cards.append(card);
+  });
+  const body = $('histBody'); body.innerHTML = '';
+  const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (!mySessions.length) {
+    const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5; td.className = 'pending';
+    td.textContent = 'Cuando termines un ejercicio, aparecerá aquí.'; tr.append(td); body.append(tr);
+  }
+  mySessions.slice(0, 50).forEach(s => {
+    const tr = document.createElement('tr');
+    const exName = (EXERCISES.find(e => e.id === s.exercise) || { name: s.exercise }).name;
+    const cells = [fmt.format(new Date(s.played_at)) + (s.pending ? ' · pendiente' : ''), exName, s.bpm, s.hits + '/' + s.total];
+    cells.forEach((c, i) => { const td = document.createElement('td'); td.textContent = c; if (i === 0 && s.pending) td.className = 'pending'; tr.append(td); });
+    const td = document.createElement('td');
+    const bar = document.createElement('span'); bar.className = 'bar'; bar.style.width = Math.max(2, s.score * 0.6) + 'px';
+    if (s.score < 50) bar.style.background = 'var(--bad)'; else if (s.score < 80) bar.style.background = 'var(--accent)';
+    td.append(bar, s.score + ' %'); tr.append(td);
+    body.append(tr);
+  });
+}
+function spark(list) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 200 40'); svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Evolución de la puntuación');
+  const n = list.length;
+  const pts = list.map((s, i) => [n === 1 ? 100 : 4 + i * 192 / (n - 1), 36 - s.score * 0.32]);
+  const grid = document.createElementNS(NS, 'line');
+  grid.setAttribute('x1', 0); grid.setAttribute('x2', 200); grid.setAttribute('y1', 36 - 90 * 0.32); grid.setAttribute('y2', 36 - 90 * 0.32);
+  grid.setAttribute('stroke', 'var(--line)'); grid.setAttribute('stroke-dasharray', '3 3'); grid.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(grid);
+  if (n > 1) {
+    const pl = document.createElementNS(NS, 'polyline');
+    pl.setAttribute('points', pts.map(p => p.join(',')).join(' '));
+    pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'var(--accent)'); pl.setAttribute('stroke-width', '2'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(pl);
+  }
+  const last = pts[pts.length - 1];
+  const c = document.createElementNS(NS, 'circle');
+  c.setAttribute('cx', last[0]); c.setAttribute('cy', last[1]); c.setAttribute('r', 3); c.setAttribute('fill', 'var(--accent)');
+  svg.append(c);
+  return svg;
 }
 
 // ---------- Drawing ----------
@@ -608,7 +865,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__solista = { yin, pitchMatch, EXERCISES };
+$('playerBtn').addEventListener('click', openPlayers);
+$('progressBtn').addEventListener('click', openProgress);
+$('addPlayer').addEventListener('click', addPlayerFromInput);
+$('newName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addPlayerFromInput(); } });
+window.addEventListener('online', flushPending);
+showPlayer();
+flushPending().then(() => { if (player) selectPlayer(player); else openPlayers(); });
+
+window.__solista = { yin, pitchMatch, EXERCISES, DB };
 resize();
 requestAnimationFrame(loop);
 })();
